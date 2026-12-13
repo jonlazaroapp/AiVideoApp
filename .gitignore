@@ -28,3 +28,6 @@ studio/out/
 
 # Built Mac app (remade by app/desktop/build.sh)
 app/desktop/build/
+
+# Batch runs (remade by the app)
+batches/
