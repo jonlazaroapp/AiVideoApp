@@ -17,6 +17,7 @@
     <span class="brand-sep"></span>
     <span id="wzTitle" class="wz-title muted">New video</span>
     <div class="spacer"></div>
+    <button class="btn ghost" id="wzBatchBtn">Batch</button>
     <button class="btn ghost" id="wzKeysBtn">Keys</button>
     <button class="btn ghost" id="wzEditorBtn" disabled title="Available after the voice-over is made">Fine-tune in editor</button>
     <button class="btn" id="wzNewBtn">New video</button>
@@ -46,11 +47,47 @@
       <div class="row"><button class="btn primary" id="keysSave">Save keys</button><button class="btn ghost" id="keysClose">Close</button></div>
     </section>
 
+    <!-- batch: several videos at once -->
+    <section class="wz-card" id="wzBatch" hidden>
+      <div class="b-head"><h2>Make several videos at once</h2><button class="btn ghost" id="bClose">Close</button></div>
+      <div id="bForm">
+        <p class="hint">Add one row per video. Several rows can use the same episode: name a different story in each. Scripts are written three at a time. Voice-overs and renders take turns, so a batch of five takes about as long as five single videos, but you don't have to click through each one.</p>
+        <div id="bRows" class="b-rows"></div>
+        <div class="row wrap"><button class="btn" id="bAdd">+ Add video</button></div>
+        <details class="wz-recent" id="bExistingBox"><summary>Also finish videos you already started</summary><div id="bExisting" class="list"></div></details>
+        <h3>Steps</h3>
+        <div class="b-steps">
+          <label><input type="checkbox" data-step="script" checked /> Short script</label>
+          <label><input type="checkbox" data-step="post" checked /> Title &amp; post text</label>
+          <label><input type="checkbox" data-step="voice" checked /> Voice-over</label>
+          <label><input type="checkbox" data-step="video" checked /> Video</label>
+        </div>
+        <label class="b-check"><input type="checkbox" id="bReview" checked /> Stop after the scripts so I can read and edit them before voice-overs are made</label>
+        <div class="row wrap">
+          <label class="field grow">Video style<select id="bStyle"><option value="cartoon">Cartoon</option><option value="painted">Painted</option></select></label>
+          <label class="field grow">Podcast language (for links)<select id="bLang"><option value="tl">Tagalog / Taglish</option><option value="auto">Auto-detect language</option><option value="en">English</option></select></label>
+        </div>
+        <p class="hint" id="bVoiceNote"></p>
+        <button class="btn primary" id="bStartBtn">Start batch</button>
+      </div>
+      <div id="bRun" hidden>
+        <div class="b-runhead"><b id="bRunStatus"></b><span class="spacer"></span>
+          <button class="btn primary" id="bProceed" hidden>Scripts look good: continue</button>
+          <button class="btn" id="bRetry" hidden>Retry failed</button>
+          <button class="btn ghost" id="bCancel" hidden>Cancel batch</button>
+          <button class="btn ghost" id="bNew">New batch</button>
+        </div>
+        <p class="hint" id="bRunHint"></p>
+        <div id="bItems" class="b-items"></div>
+      </div>
+      <details class="wz-recent" id="bPastBox" hidden><summary>Earlier batches</summary><div id="bPast" class="list"></div></details>
+    </section>
+
     <!-- 1 -->
     <section class="wz-card wz-step" data-step="1">
       <h2>Start a new video</h2>
       <p class="hint">Each video gets its own folder, so nothing from earlier videos is loaded. Your past videos stay saved.</p>
-      <button class="btn primary big" id="wzStart">Start new video</button>
+      <div class="row wrap"><button class="btn primary big" id="wzStart">Start new video</button><button class="btn big" id="wzBatchStart">Make several at once</button></div>
       <details class="wz-recent" id="wzRecentBox"><summary>Open a previous video</summary><div id="wzRecent" class="list"></div></details>
     </section>
 
@@ -433,5 +470,6 @@
 </div>
 <script src="app.js"></script>
 <script src="wizard.js"></script>
+<script src="batch.js"></script>
 </body>
 </html>

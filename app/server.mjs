@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createFacebook, loadEnv } from "./facebook.mjs";
 import { createWorkflow, WORDS_PER_SEC } from "./workflow.mjs";
 import { createYouTube } from "./youtube.mjs";
+import { createBatches } from "./batch.mjs";
 
 const APP = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(APP, "..");
@@ -45,13 +46,39 @@ const jobs = new Map();
 const scriptJobs = new Map(); // project slug → id of its latest script-writing job
 let autoScript = null;
 let jobSeq = 0;
-function runJob(kind, steps, onError) {
+
+// Voice, captions, mixing, painting and rendering all write the studio's shared files (studio/project.json,
+// src/data/vo.json, plan.json, public/mix.wav) and use the GPU, so only one job may do that at a time.
+// Jobs wait here in the order they asked; script writing, transcription and uploads don't need to.
+let studioTail = Promise.resolve();
+function studioLock() {
+  let release;
+  const mine = new Promise((r) => (release = r));
+  const ready = studioTail.then(() => release);
+  studioTail = studioTail.then(() => mine);
+  return ready;
+}
+
+// lockFrom: index of the first step that needs the studio (undefined = never). While waiting, job.waiting is true.
+// job.done resolves when the job ends (either way); job.cancel() stops it before its next step.
+function runJob(kind, steps, onError, { lockFrom } = {}) {
   const id = String(++jobSeq);
   const job = { id, kind, status: "running", log: "", progress: null, startedAt: Date.now() };
+  let finish;
+  Object.defineProperty(job, "done", { value: new Promise((r) => (finish = r)) });
+  Object.defineProperty(job, "cancel", { value: () => { job.cancelled = true; } });
   jobs.set(id, job);
   (async () => {
+    let release = null;
     try {
-      for (const step of steps) {
+      for (const [i, step] of steps.entries()) {
+        if (i === lockFrom) {
+          job.waiting = true;
+          if (i === 0) job.log += "Waiting for the studio (another video is being made)…\n";
+          release = await studioLock();
+          job.waiting = false;
+        }
+        if (job.cancelled) throw new Error("Cancelled");
         if (typeof step === "function") { await step(job); continue; }
         await new Promise((resolve, reject) => {
           job.log += `$ ${step.cmd} ${step.args.join(" ")}\n`;
@@ -73,8 +100,12 @@ function runJob(kind, steps, onError) {
     } catch (e) {
       job.status = "error"; job.log += `\nERROR: ${e.message}\n`;
       if (onError) await onError(e).catch(() => {});
+    } finally {
+      job.waiting = false;
+      if (release) release();
     }
     job.endedAt = Date.now();
+    finish(job);
   })();
   return job;
 }
@@ -357,6 +388,203 @@ function sendPage(res, title, msg) {
 }
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 
+/* ---------- starting jobs (used by the HTTP route and by batches) ---------- */
+class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+const bad = (msg) => { throw new HttpError(400, msg); };
+async function startJob(kind, opts = {}) {
+  const project = await readJSON(PROJECT, {});
+  let job;
+  if (kind === "fb-upload") {
+    const file = within(OUTPUT, opts.file || "");
+    if (!file || !fs.existsSync(file)) bad("Pick a render to upload");
+    if (!["PUBLISHED", "DRAFT", "SCHEDULED"].includes(opts.videoState || "PUBLISHED")) bad("bad videoState");
+    const steps = [fb.uploadStep({ file, name: path.basename(file), description: String(opts.description || "").slice(0, 2200), videoState: opts.videoState || "PUBLISHED", scheduledAt: opts.scheduledAt })];
+    if (opts.project) {
+      const proj = await wf.getProject(opts.project);
+      steps.push(async (j) => { const cur = await wf.getProject(proj.slug); await wf.patchProject(proj.slug, { uploads: [...(cur.uploads || []), { platform: "facebook", file: path.basename(file), url: j.output, state: opts.videoState || "PUBLISHED", at: Date.now() }] }); });
+    }
+    job = runJob(kind, steps);
+  } else if (kind === "yt-upload") {
+    const file = within(OUTPUT, opts.file || "");
+    if (!file || !fs.existsSync(file)) bad("Pick a render to upload");
+    const title = String(opts.title || "").trim();
+    if (!title) bad("Add a YouTube title first");
+    if (!["public", "unlisted", "private"].includes(opts.privacy || "public")) bad("bad privacy");
+    if (opts.scheduledAt && !(new Date(opts.scheduledAt) > new Date())) bad("Pick a time in the future");
+    // the video's thumbnail: from the guided project, or <video-name>-thumb.jpg next to an editor render
+    let thumbnail = null;
+    if (opts.project) { const pj = await wf.getProject(opts.project); if (pj.thumb?.file) thumbnail = path.join(OUTPUT, pj.thumb.file); }
+    if (opts.thumbnail === false) thumbnail = null;
+    const steps = [yt.uploadStep({ file, name: path.basename(file), title, description: String(opts.description || ""), tags: (opts.tags || []).map(String), privacy: opts.privacy || "public", scheduledAt: opts.scheduledAt || null, thumbnail })];
+    if (opts.project) {
+      const proj = await wf.getProject(opts.project);
+      steps.push(async (j) => { const cur = await wf.getProject(proj.slug); await wf.patchProject(proj.slug, { uploads: [...(cur.uploads || []), { platform: "youtube", file: path.basename(file), url: j.output, state: opts.scheduledAt ? "SCHEDULED" : String(j.privacy || opts.privacy || "public").toUpperCase(), at: Date.now() }] }); });
+    }
+    job = runJob(kind, steps);
+  } else if (kind === "draft-voice") {
+    const name = `draft_${stamp()}.mp3`;
+    const aiff = path.join(AUDIO_SRC, name.replace(".mp3", ".aiff"));
+    const text = (project.script || "").replace(/…/g, "...");
+    const args = ["-o", aiff, ...(opts.voice ? ["-v", opts.voice] : []), "-r", "165", text];
+    job = runJob(kind, [
+      { cmd: "say", args },
+      { cmd: "ffmpeg", args: ["-y", "-loglevel", "error", "-i", aiff, path.join(AUDIO_SRC, name)] },
+      async (j) => { await fsp.rm(aiff, { force: true }); const cur = await readJSON(PROJECT, {}); cur.voFile = name; await writeJSON(PROJECT, cur); j.log += `Saved ${name} and set it as the voiceover.\n`; },
+    ], undefined, { lockFrom: 0 });
+  } else if (kind === "transcribe") {
+    const vo = await voPath();
+    const tmp = path.join(AUDIO_SRC, "_whisper");
+    await fsp.mkdir(tmp, { recursive: true });
+    job = runJob(kind, [
+      whisperStep([vo, "--model", opts.model || "turbo", "--language", opts.language || "tl", "--word_timestamps", "True", "--output_format", "json", "--output_dir", tmp, "--initial_prompt", (project.script || "").slice(0, 800)], { label: "Timing the captions" }),
+      (j) => postTranscribe(j, path.join(tmp, path.basename(vo).replace(/\.[^.]+$/, ".json"))),
+    ], undefined, { lockFrom: 0 });
+  } else if (kind === "mix") {
+    job = runJob(kind, [{ cmd: "python3", args: ["-I", "build_audio.py", await voPath()] }], undefined, { lockFrom: 0 });
+  } else if (kind === "render") {
+    const out = path.join(OUTPUT, `${safeName(project.slug || "video")}-${stamp()}.mp4`);
+    await fsp.mkdir(OUTPUT, { recursive: true });
+    job = runJob(kind, [...(await renderSteps(out)), async (j) => { j.output = path.basename(out); await recordVideo(out); }], undefined, { lockFrom: 0 });
+  } else if (kind === "podcast") {
+    let link;
+    try { link = new URL(String(opts.url || "").trim()).href; } catch { bad("Paste a full link that starts with https://"); }
+    const ctx = {};
+    job = runJob(kind, [
+      async (j) => {
+        const log = (s) => (j.log += s + "\n");
+        log(`Looking up ${link}`);
+        const src = await resolvePodcast(link, log);
+        const title = src.title || "episode";
+        ctx.slug = `${slugify(title)}-${stamp()}`;
+        ctx.dir = path.join(PODCASTS, ctx.slug);
+        await fsp.mkdir(ctx.dir, { recursive: true });
+        ctx.meta = { title, show: src.show || "", url: link, createdAt: Date.now(), status: "transcribing" };
+        j.slug = ctx.slug;
+        await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta);
+        if (src.kind === "audio") {
+          log(`Downloading audio…`);
+          await download(src.audio, path.join(ctx.dir, "episode.mp3"), j);
+        } else {
+          ctx.ytdlp = true;
+        }
+      },
+      async (j) => {
+        if (!ctx.ytdlp) return;
+        await new Promise((resolve, reject) => {
+          j.log += "Downloading with yt-dlp…\n";
+          const p = spawn("yt-dlp", ["-x", "--audio-format", "mp3", "--no-playlist", "--print", "after_move:title", "-o", path.join(ctx.dir, "episode.%(ext)s"), link]);
+          let title = "";
+          p.stdout.on("data", (d) => (title += d));
+          p.stderr.on("data", (d) => (j.log = (j.log + d).slice(-20000)));
+          p.on("close", async (c) => {
+            if (c !== 0) return reject(new Error("yt-dlp couldn't get audio from that link."));
+            if (title.trim()) { ctx.meta.title = title.trim().split("\n").pop(); await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta); }
+            resolve();
+          });
+        });
+      },
+      async (j) => {
+        j.log += "Transcribing with Whisper (this takes a while for long episodes)…\n";
+        const args = [path.join(ctx.dir, "episode.mp3"), "--model", opts.model || "turbo", "--output_format", "all", "--output_dir", ctx.dir];
+        if (opts.language && opts.language !== "auto") args.push("--language", opts.language);
+        await whisperStep(args, { from: 0.15, to: 1, label: "Transcribing", cwd: ctx.dir })(j);
+      },
+      async (j) => {
+        const d = await readJSON(path.join(ctx.dir, "episode.json"));
+        await fsp.writeFile(path.join(ctx.dir, "script.txt"), whisperToScript(d, ctx.meta));
+        ctx.meta.status = "done"; ctx.meta.language = d.language;
+        ctx.meta.words = d.segments.reduce((n, s) => n + s.text.trim().split(/\s+/).length, 0);
+        await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta);
+        j.log += `Saved podcasts/${ctx.slug}/script.txt (${ctx.meta.words} words)\n`;
+      },
+    ], async (e) => { if (ctx.dir) { ctx.meta.status = "error"; ctx.meta.error = e.message; await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta); } });
+  } else if (kind === "shorten") {
+    const proj = await wf.getProject(opts.project);
+    if (!proj.source?.podcast) bad("Pick a podcast transcript first (step 2).");
+    const transcript = await podcastTranscript(proj.source.podcast);
+    job = runJob(kind, [wf.shortenStep(proj.slug, { hint: String(opts.hint || "").slice(0, 300), transcript })]);
+    job.project = proj.slug; scriptJobs.set(proj.slug, job.id);
+  } else if (kind === "voice") {
+    const proj = await wf.getProject(opts.project);
+    if (!proj.short?.script) bad("Make the short script first (step 3).");
+    const voFile = `${proj.slug}.mp3`;
+    const outFile = path.join(AUDIO_SRC, voFile);
+    const tmp = path.join(AUDIO_SRC, "_whisper");
+    await fsp.mkdir(tmp, { recursive: true });
+    const ctx = {};
+    job = runJob(kind, [
+      // always the ElevenLabs connector (via Claude Code); useExisting = a voice.mp3 is already in the folder
+      ...(opts.useExisting ? [] : [wf.connectorVoiceStep(proj.slug, { voiceId: opts.voiceId, modelId: opts.modelId })]),
+      wf.voiceStep(proj.slug, { voiceId: opts.voiceId, modelId: opts.modelId, outFile, useExisting: true }),
+      async (j) => {
+        // Make this video the editor's active project, so captions, fine-tuning and rendering use it.
+        const cur = await readJSON(PROJECT, {});
+        const s = proj.short;
+        await writeJSON(PROJECT, { ...cur, title: s.title, slug: proj.slug, voFile, script: s.script, highlights: s.highlights, outroText: s.outroText || cur.outroText });
+        ctx.duration = await probeSeconds(outFile);
+        j.log += `Length: ${ctx.duration.toFixed(1)}s. Timing the captions with Whisper…\n`;
+      },
+      whisperStep([outFile, "--model", "turbo", "--language", "tl", "--word_timestamps", "True", "--output_format", "json", "--output_dir", tmp, "--initial_prompt", proj.short.script.slice(0, 800)], { from: 0.45, to: 0.95, label: "Timing the captions" }),
+      (j) => postTranscribe(j, path.join(tmp, `${proj.slug}.json`)),
+      async (j) => {
+        const vo = await readJSON(VO_JSON);
+        const heard = vo.words.length;
+        vo.words = wf.alignToScript(proj.short.script, vo.words); // captions = the script's exact words
+        vo.anchors = wf.anchorsFromScript(proj.short.script, vo.words);
+        j.log += `Captions matched to the script: ${vo.words.length} words (Whisper heard ${heard}).\n`;
+        await writeJSON(VO_JSON, vo);
+        await writeJSON(path.join(wf.dirOf(proj.slug), "vo.json"), vo);
+        const cur = await readJSON(PROJECT, {}); cur.template = "story"; await writeJSON(PROJECT, cur);
+        await wf.patchProject(proj.slug, { voice: { ...j.voice, duration: +ctx.duration.toFixed(2) }, video: null });
+        j.log += "Voice-over and captions are ready.\n";
+      },
+    ], undefined, { lockFrom: opts.useExisting ? 0 : 1 });
+    job.project = proj.slug;
+  } else if (kind === "video") {
+    const proj = await wf.getProject(opts.project);
+    if (!proj.voice) bad("Make the voice-over first (step 4).");
+    const replan = !!opts.replan || !fs.existsSync(path.join(wf.dirOf(proj.slug), "plan.json"));
+    const style = opts.style === "painted" || opts.style === "cartoon" ? opts.style : proj.style || "cartoon";
+    if (style === "painted" && !wf.paintReady()) bad("The painting tool (mflux) isn't installed on this Mac.");
+    if (style !== proj.style) await wf.patchProject(proj.slug, { style });
+    const out = path.join(OUTPUT, `${safeName(proj.slug)}-${stamp()}.mp4`);
+    await fsp.mkdir(OUTPUT, { recursive: true });
+    job = runJob(kind, [
+      ...(replan ? [wf.planStep(proj.slug)] : []),
+      ...(style === "painted" ? [wf.paintStep(proj.slug, { redo: !!opts.repaint }), async () => {
+        const dst = path.join(STUDIO, "public", "paint", proj.slug);
+        await fsp.mkdir(dst, { recursive: true });
+        for (let i = 0; i < 6; i++) await fsp.copyFile(path.join(wf.paintDir(proj.slug), `scene-${i}.png`), path.join(dst, `scene-${i}.png`));
+      }] : []),
+      async (j) => { await activateProject(await wf.getProject(proj.slug)); j.log += "Building the sound mix and rendering (2–4 minutes)…\n"; },
+      { cmd: "python3", args: ["-I", "build_audio_story.py", path.join(AUDIO_SRC, `${proj.slug}.mp3`)] },
+      { cmd: "npx", args: ["remotion", "render", style === "painted" ? "PaintedReel" : "StoryReel", out, "--codec=h264", "--crf=18", "--audio-codec=aac"] },
+      async (j) => { j.output = path.basename(out); await recordVideo(out); j.log += `Saved ${path.basename(out)}\n`; },
+      ...thumbSteps(proj.slug),
+    ], undefined, { lockFrom: replan ? 1 : 0 });
+    job.project = proj.slug;
+  } else if (kind === "posttext") {
+    const proj = await wf.getProject(opts.project);
+    // a fresh Claude caption replaces the thumbnail text, so the thumbnail is remade with it
+    job = runJob(kind, [wf.postStep(proj.slug), ...(proj.video ? [async () => { const p = await wf.getProject(proj.slug); if (p.thumb) await wf.patchProject(proj.slug, { thumb: { ...p.thumb, text: p.post.thumbnailText || p.thumb.text, highlight: p.post.thumbnailHighlight || "" } }); }, ...thumbSteps(proj.slug)] : [])], undefined, { lockFrom: proj.video ? 1 : undefined });
+    job.project = proj.slug;
+  } else if (kind === "thumbnail") {
+    const proj = await wf.getProject(opts.project);
+    if (!proj.voice) bad("Make the voice-over first (step 4).");
+    if (!fs.existsSync(path.join(wf.dirOf(proj.slug), "plan.json"))) bad("Make the video first (step 5).");
+    job = runJob(kind, thumbSteps(proj.slug, { text: typeof opts.text === "string" ? opts.text : undefined, highlight: typeof opts.highlight === "string" ? opts.highlight : undefined, scene: Number.isInteger(opts.scene) ? opts.scene : undefined }), undefined, { lockFrom: 0 });
+    job.project = proj.slug;
+  } else if (kind === "activate") {
+    const proj = await wf.getProject(opts.project);
+    if (!proj.voice) bad("Make the voice-over first (step 4).");
+    job = runJob(kind, [async () => activateProject(proj)], undefined, { lockFrom: 0 });
+  } else throw new HttpError(404, "unknown job");
+  return job;
+}
+// A job of this kind is already running (for this video, when it belongs to one). Batch jobs only block their own video.
+const batches = createBatches({ root: ROOT, wf, jobs, startJob, listPodcasts, readJSON, writeJSON, paintReady: () => wf.paintReady() });
+const busyWith = (kind, slug) => [...jobs.values()].some((j) => j.status === "running" && j.kind === kind && (slug ? j.project === slug : !j.batch));
+
 /* ---------- http ---------- */
 async function body(req, limit = 200 * 1024 * 1024) {
   const chunks = []; let n = 0;
@@ -448,201 +676,30 @@ const server = http.createServer(async (req, res) => {
 
     if (p.startsWith("/api/jobs/") && req.method === "POST") {
       const kind = p.split("/")[3];
-      if ([...jobs.values()].some((j) => j.status === "running" && j.kind === kind)) return send(res, 409, { error: `${kind} is already running` });
-      const project = await readJSON(PROJECT, {});
       const opts = req.headers["content-length"] > 0 ? JSON.parse((await body(req)).toString()) : {};
-      let job;
-      if (kind === "fb-upload") {
-        const file = within(OUTPUT, opts.file || "");
-        if (!file || !fs.existsSync(file)) return send(res, 400, { error: "Pick a render to upload" });
-        if (!["PUBLISHED", "DRAFT", "SCHEDULED"].includes(opts.videoState || "PUBLISHED")) return send(res, 400, { error: "bad videoState" });
-        const steps = [fb.uploadStep({ file, name: path.basename(file), description: String(opts.description || "").slice(0, 2200), videoState: opts.videoState || "PUBLISHED", scheduledAt: opts.scheduledAt })];
-        if (opts.project) {
-          const proj = await wf.getProject(opts.project);
-          steps.push(async (j) => { const cur = await wf.getProject(proj.slug); await wf.patchProject(proj.slug, { uploads: [...(cur.uploads || []), { platform: "facebook", file: path.basename(file), url: j.output, state: opts.videoState || "PUBLISHED", at: Date.now() }] }); });
-        }
-        job = runJob(kind, steps);
-      } else if (kind === "yt-upload") {
-        const file = within(OUTPUT, opts.file || "");
-        if (!file || !fs.existsSync(file)) return send(res, 400, { error: "Pick a render to upload" });
-        const title = String(opts.title || "").trim();
-        if (!title) return send(res, 400, { error: "Add a YouTube title first" });
-        if (!["public", "unlisted", "private"].includes(opts.privacy || "public")) return send(res, 400, { error: "bad privacy" });
-        if (opts.scheduledAt && !(new Date(opts.scheduledAt) > new Date())) return send(res, 400, { error: "Pick a time in the future" });
-        // the video's thumbnail: from the guided project, or <video-name>-thumb.jpg next to an editor render
-        let thumbnail = null;
-        if (opts.project) { const pj = await wf.getProject(opts.project); if (pj.thumb?.file) thumbnail = path.join(OUTPUT, pj.thumb.file); }
-        if (opts.thumbnail === false) thumbnail = null;
-        const steps = [yt.uploadStep({ file, name: path.basename(file), title, description: String(opts.description || ""), tags: (opts.tags || []).map(String), privacy: opts.privacy || "public", scheduledAt: opts.scheduledAt || null, thumbnail })];
-        if (opts.project) {
-          const proj = await wf.getProject(opts.project);
-          steps.push(async (j) => { const cur = await wf.getProject(proj.slug); await wf.patchProject(proj.slug, { uploads: [...(cur.uploads || []), { platform: "youtube", file: path.basename(file), url: j.output, state: opts.scheduledAt ? "SCHEDULED" : String(j.privacy || opts.privacy || "public").toUpperCase(), at: Date.now() }] }); });
-        }
-        job = runJob(kind, steps);
-      } else if (kind === "draft-voice") {
-        const name = `draft_${stamp()}.mp3`;
-        const aiff = path.join(AUDIO_SRC, name.replace(".mp3", ".aiff"));
-        const text = (project.script || "").replace(/…/g, "...");
-        const args = ["-o", aiff, ...(opts.voice ? ["-v", opts.voice] : []), "-r", "165", text];
-        job = runJob(kind, [
-          { cmd: "say", args },
-          { cmd: "ffmpeg", args: ["-y", "-loglevel", "error", "-i", aiff, path.join(AUDIO_SRC, name)] },
-          async (j) => { await fsp.rm(aiff, { force: true }); const cur = await readJSON(PROJECT, {}); cur.voFile = name; await writeJSON(PROJECT, cur); j.log += `Saved ${name} and set it as the voiceover.\n`; },
-        ]);
-      } else if (kind === "transcribe") {
-        const vo = await voPath();
-        const tmp = path.join(AUDIO_SRC, "_whisper");
-        await fsp.mkdir(tmp, { recursive: true });
-        job = runJob(kind, [
-          whisperStep([vo, "--model", opts.model || "turbo", "--language", opts.language || "tl", "--word_timestamps", "True", "--output_format", "json", "--output_dir", tmp, "--initial_prompt", (project.script || "").slice(0, 800)], { label: "Timing the captions" }),
-          (j) => postTranscribe(j, path.join(tmp, path.basename(vo).replace(/\.[^.]+$/, ".json"))),
-        ]);
-      } else if (kind === "mix") {
-        job = runJob(kind, [{ cmd: "python3", args: ["-I", "build_audio.py", await voPath()] }]);
-      } else if (kind === "render") {
-        const out = path.join(OUTPUT, `${safeName(project.slug || "video")}-${stamp()}.mp4`);
-        await fsp.mkdir(OUTPUT, { recursive: true });
-        job = runJob(kind, [...(await renderSteps(out)), async (j) => { j.output = path.basename(out); await recordVideo(out); }]);
-      } else if (kind === "podcast") {
-        let link;
-        try { link = new URL(String(opts.url || "").trim()).href; } catch { return send(res, 400, { error: "Paste a full link that starts with https://" }); }
-        const ctx = {};
-        job = runJob(kind, [
-          async (j) => {
-            const log = (s) => (j.log += s + "\n");
-            log(`Looking up ${link}`);
-            const src = await resolvePodcast(link, log);
-            const title = src.title || "episode";
-            ctx.slug = `${slugify(title)}-${stamp()}`;
-            ctx.dir = path.join(PODCASTS, ctx.slug);
-            await fsp.mkdir(ctx.dir, { recursive: true });
-            ctx.meta = { title, show: src.show || "", url: link, createdAt: Date.now(), status: "transcribing" };
-            j.slug = ctx.slug;
-            await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta);
-            if (src.kind === "audio") {
-              log(`Downloading audio…`);
-              await download(src.audio, path.join(ctx.dir, "episode.mp3"), j);
-            } else {
-              ctx.ytdlp = true;
-            }
-          },
-          async (j) => {
-            if (!ctx.ytdlp) return;
-            await new Promise((resolve, reject) => {
-              j.log += "Downloading with yt-dlp…\n";
-              const p = spawn("yt-dlp", ["-x", "--audio-format", "mp3", "--no-playlist", "--print", "after_move:title", "-o", path.join(ctx.dir, "episode.%(ext)s"), link]);
-              let title = "";
-              p.stdout.on("data", (d) => (title += d));
-              p.stderr.on("data", (d) => (j.log = (j.log + d).slice(-20000)));
-              p.on("close", async (c) => {
-                if (c !== 0) return reject(new Error("yt-dlp couldn't get audio from that link."));
-                if (title.trim()) { ctx.meta.title = title.trim().split("\n").pop(); await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta); }
-                resolve();
-              });
-            });
-          },
-          async (j) => {
-            j.log += "Transcribing with Whisper (this takes a while for long episodes)…\n";
-            const args = [path.join(ctx.dir, "episode.mp3"), "--model", opts.model || "turbo", "--output_format", "all", "--output_dir", ctx.dir];
-            if (opts.language && opts.language !== "auto") args.push("--language", opts.language);
-            await whisperStep(args, { from: 0.15, to: 1, label: "Transcribing", cwd: ctx.dir })(j);
-          },
-          async (j) => {
-            const d = await readJSON(path.join(ctx.dir, "episode.json"));
-            await fsp.writeFile(path.join(ctx.dir, "script.txt"), whisperToScript(d, ctx.meta));
-            ctx.meta.status = "done"; ctx.meta.language = d.language;
-            ctx.meta.words = d.segments.reduce((n, s) => n + s.text.trim().split(/\s+/).length, 0);
-            await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta);
-            j.log += `Saved podcasts/${ctx.slug}/script.txt (${ctx.meta.words} words)\n`;
-          },
-        ], async (e) => { if (ctx.dir) { ctx.meta.status = "error"; ctx.meta.error = e.message; await writeJSON(path.join(ctx.dir, "meta.json"), ctx.meta); } });
-      } else if (kind === "shorten") {
-        const proj = await wf.getProject(opts.project);
-        if (!proj.source?.podcast) return send(res, 400, { error: "Pick a podcast transcript first (step 2)." });
-        const transcript = await podcastTranscript(proj.source.podcast);
-        job = runJob(kind, [wf.shortenStep(proj.slug, { hint: String(opts.hint || "").slice(0, 300), transcript })]);
-        job.project = proj.slug; scriptJobs.set(proj.slug, job.id);
-      } else if (kind === "voice") {
-        const proj = await wf.getProject(opts.project);
-        if (!proj.short?.script) return send(res, 400, { error: "Make the short script first (step 3)." });
-        const voFile = `${proj.slug}.mp3`;
-        const outFile = path.join(AUDIO_SRC, voFile);
-        const tmp = path.join(AUDIO_SRC, "_whisper");
-        await fsp.mkdir(tmp, { recursive: true });
-        const ctx = {};
-        job = runJob(kind, [
-          // always the ElevenLabs connector (via Claude Code); useExisting = a voice.mp3 is already in the folder
-          ...(opts.useExisting ? [] : [wf.connectorVoiceStep(proj.slug, { voiceId: opts.voiceId, modelId: opts.modelId })]),
-          wf.voiceStep(proj.slug, { voiceId: opts.voiceId, modelId: opts.modelId, outFile, useExisting: true }),
-          async (j) => {
-            // Make this video the editor's active project, so captions, fine-tuning and rendering use it.
-            const cur = await readJSON(PROJECT, {});
-            const s = proj.short;
-            await writeJSON(PROJECT, { ...cur, title: s.title, slug: proj.slug, voFile, script: s.script, highlights: s.highlights, outroText: s.outroText || cur.outroText });
-            ctx.duration = await probeSeconds(outFile);
-            j.log += `Length: ${ctx.duration.toFixed(1)}s. Timing the captions with Whisper…\n`;
-          },
-          whisperStep([outFile, "--model", "turbo", "--language", "tl", "--word_timestamps", "True", "--output_format", "json", "--output_dir", tmp, "--initial_prompt", proj.short.script.slice(0, 800)], { from: 0.45, to: 0.95, label: "Timing the captions" }),
-          (j) => postTranscribe(j, path.join(tmp, `${proj.slug}.json`)),
-          async (j) => {
-            const vo = await readJSON(VO_JSON);
-            const heard = vo.words.length;
-            vo.words = wf.alignToScript(proj.short.script, vo.words); // captions = the script's exact words
-            vo.anchors = wf.anchorsFromScript(proj.short.script, vo.words);
-            j.log += `Captions matched to the script: ${vo.words.length} words (Whisper heard ${heard}).\n`;
-            await writeJSON(VO_JSON, vo);
-            await writeJSON(path.join(wf.dirOf(proj.slug), "vo.json"), vo);
-            const cur = await readJSON(PROJECT, {}); cur.template = "story"; await writeJSON(PROJECT, cur);
-            await wf.patchProject(proj.slug, { voice: { ...j.voice, duration: +ctx.duration.toFixed(2) }, video: null });
-            j.log += "Voice-over and captions are ready.\n";
-          },
-        ]);
-        job.project = proj.slug;
-      } else if (kind === "video") {
-        const proj = await wf.getProject(opts.project);
-        if (!proj.voice) return send(res, 400, { error: "Make the voice-over first (step 4)." });
-        const replan = !!opts.replan || !fs.existsSync(path.join(wf.dirOf(proj.slug), "plan.json"));
-        const style = opts.style === "painted" || opts.style === "cartoon" ? opts.style : proj.style || "cartoon";
-        if (style === "painted" && !wf.paintReady()) return send(res, 400, { error: "The painting tool (mflux) isn't installed on this Mac." });
-        if (style !== proj.style) await wf.patchProject(proj.slug, { style });
-        const out = path.join(OUTPUT, `${safeName(proj.slug)}-${stamp()}.mp4`);
-        await fsp.mkdir(OUTPUT, { recursive: true });
-        job = runJob(kind, [
-          ...(replan ? [wf.planStep(proj.slug)] : []),
-          ...(style === "painted" ? [wf.paintStep(proj.slug, { redo: !!opts.repaint }), async () => {
-            const dst = path.join(STUDIO, "public", "paint", proj.slug);
-            await fsp.mkdir(dst, { recursive: true });
-            for (let i = 0; i < 6; i++) await fsp.copyFile(path.join(wf.paintDir(proj.slug), `scene-${i}.png`), path.join(dst, `scene-${i}.png`));
-          }] : []),
-          async (j) => { await activateProject(await wf.getProject(proj.slug)); j.log += "Building the sound mix and rendering (2–4 minutes)…\n"; },
-          { cmd: "python3", args: ["-I", "build_audio_story.py", path.join(AUDIO_SRC, `${proj.slug}.mp3`)] },
-          { cmd: "npx", args: ["remotion", "render", style === "painted" ? "PaintedReel" : "StoryReel", out, "--codec=h264", "--crf=18", "--audio-codec=aac"] },
-          async (j) => { j.output = path.basename(out); await recordVideo(out); j.log += `Saved ${path.basename(out)}\n`; },
-          ...thumbSteps(proj.slug),
-        ]);
-        job.project = proj.slug;
-      } else if (kind === "posttext") {
-        const proj = await wf.getProject(opts.project);
-        // a fresh Claude caption replaces the thumbnail text, so the thumbnail is remade with it
-        job = runJob(kind, [wf.postStep(proj.slug), ...(proj.video ? [async () => { const p = await wf.getProject(proj.slug); if (p.thumb) await wf.patchProject(proj.slug, { thumb: { ...p.thumb, text: p.post.thumbnailText || p.thumb.text, highlight: p.post.thumbnailHighlight || "" } }); }, ...thumbSteps(proj.slug)] : [])]);
-        job.project = proj.slug;
-      } else if (kind === "thumbnail") {
-        const proj = await wf.getProject(opts.project);
-        if (!proj.voice) return send(res, 400, { error: "Make the voice-over first (step 4)." });
-        if (!fs.existsSync(path.join(wf.dirOf(proj.slug), "plan.json"))) return send(res, 400, { error: "Make the video first (step 5)." });
-        job = runJob(kind, thumbSteps(proj.slug, { text: typeof opts.text === "string" ? opts.text : undefined, highlight: typeof opts.highlight === "string" ? opts.highlight : undefined, scene: Number.isInteger(opts.scene) ? opts.scene : undefined }));
-        job.project = proj.slug;
-      } else if (kind === "activate") {
-        const proj = await wf.getProject(opts.project);
-        if (!proj.voice) return send(res, 400, { error: "Make the voice-over first (step 4)." });
-        job = runJob(kind, [async () => activateProject(proj)]);
-      } else return send(res, 404, { error: "unknown job" });
-      return send(res, 200, { id: job.id });
+      if (busyWith(kind, opts.project)) return send(res, 409, { error: `${kind} is already running${opts.project ? " for this video" : ""}` });
+      try { return send(res, 200, { id: (await startJob(kind, opts)).id }); }
+      catch (e) { if (e instanceof HttpError) return send(res, e.code, { error: e.message }); throw e; }
     }
 
     if (p.startsWith("/api/jobs/") && req.method === "GET") {
       const job = jobs.get(p.split("/")[3]);
       return job ? send(res, 200, job) : send(res, 404, { error: "no such job" });
+    }
+
+    /* ---------- batches: several videos at once ---------- */
+    if (p === "/api/batches" && req.method === "GET") return send(res, 200, { batches: batches.list() });
+    if (p === "/api/batches" && req.method === "POST") {
+      try { return send(res, 200, await batches.view((await batches.create(JSON.parse((await body(req, 1e6)).toString() || "{}"))).id)); }
+      catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p.startsWith("/api/batches/")) {
+      const [, , , id, action] = p.split("/");
+      try {
+        if (req.method === "GET" && !action) return send(res, 200, await batches.view(id));
+        if (req.method === "POST" && ["proceed", "cancel", "retry"].includes(action)) { batches[action](id); return send(res, 200, await batches.view(id)); }
+      } catch (e) { return send(res, 400, { error: e.message }); }
+      return send(res, 404, { error: "not found" });
     }
 
     /* ---------- Facebook Page ---------- */

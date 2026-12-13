@@ -41,6 +41,7 @@
     W.step = n;
     document.querySelectorAll(".wz-step").forEach((s) => (s.hidden = Number(s.dataset.step) !== n));
     q("#wzKeys").hidden = true;
+    q("#wzBatch").hidden = true; q("#stepper").hidden = false;
     paint();
     q(`#stepper li[data-step="${n}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
     if (n === 2) loadPodcastList();
@@ -285,7 +286,7 @@
         const pct = Math.round((j.progress || 0) * 100);
         prog.querySelector("i").style.setProperty("--p", pct + "%");
         const t = j.log.match(/Timing the captions… \d+%/g);
-        q("#wzVoiceStep").textContent = t ? t[t.length - 1] : "ElevenLabs is reading the script…";
+        q("#wzVoiceStep").textContent = j.waiting ? "Waiting for another video to finish…" : t ? t[t.length - 1] : "ElevenLabs is reading the script…";
       });
       await refresh(); say("Voice-over ready");
     } catch (e) { say(e.message, true); }
@@ -311,6 +312,7 @@
         if (m) { const [, a, b] = m[m.length - 1].match(/(\d+)\/(\d+)/); pct = 15 + Math.round((a / b) * 83); label = `Rendering frames… ${a} / ${b}`; }
         if (/Encoded|Stitch/.test(j.log)) label = "Finishing the file…";
         if (/Making thumbnails/.test(j.log)) { pct = 99; label = "Making the thumbnail…"; }
+        if (j.waiting) label = "Waiting for another video to finish…";
         prog.querySelector("i").style.setProperty("--p", pct + "%");
         q("#wzVideoStep").textContent = label;
         if (!planShown && /Building the sound mix/.test(j.log)) { planShown = true; refresh().catch(() => {}); }
@@ -465,6 +467,15 @@
       if (W.step === 4) loadVoices();
     } catch (e) { say(e.message, true); }
   };
+
+  /* ---------- for batch.js ---------- */
+  window.wzOpen = async (slug) => {
+    if (Object.values(W.busy).some(Boolean)) return say("Wait for the current step to finish.", true);
+    W.slug = slug; W.editingShort = false; W.editingPost = false; W.editingThumb = false;
+    showWizard(); await refresh(); go(reached());
+  };
+  window.wzBack = () => { showWizard(); go(W.step); };
+  window.wzVoicePick = () => ({ voiceId: localStorage.getItem("wzVoice") || undefined, modelId: localStorage.getItem("wzModel") || undefined });
 
   /* ---------- boot: always a fresh start ---------- */
   showWizard(); go(1); loadKeys(); loadRecent();
