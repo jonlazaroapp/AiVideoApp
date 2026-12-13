@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Reel Studio · Midnight Prompt Diaries</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="wizard" class="wizard">
+  <header class="wz-top">
+    <div class="brand">
+      <img class="logo-moon" src="/favicon.svg" alt="" />
+      <div class="brand-text"><span class="brand-name">Midnight Prompt Diaries</span><span class="brand-sub">Reel Studio</span></div>
+    </div>
+    <span class="brand-sep"></span>
+    <span id="wzTitle" class="wz-title muted">New video</span>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="wzKeysBtn">Keys</button>
+    <button class="btn ghost" id="wzEditorBtn" disabled title="Available after the voice-over is made">Fine-tune in editor</button>
+    <button class="btn" id="wzNewBtn">New video</button>
+  </header>
+
+  <ol class="stepper" id="stepper">
+    <li data-step="1"><b>1</b><span>Start</span></li>
+    <li data-step="2"><b>2</b><span>Podcast</span></li>
+    <li data-step="3"><b>3</b><span>Short script</span></li>
+    <li data-step="4"><b>4</b><span>Voice-over</span></li>
+    <li data-step="5"><b>5</b><span>Video</span></li>
+    <li data-step="6"><b>6</b><span>Title &amp; post text</span></li>
+    <li data-step="7"><b>7</b><span>Upload</span></li>
+  </ol>
+
+  <main class="wz-body">
+    <!-- keys -->
+    <section class="wz-card" id="wzKeys" hidden>
+      <h2>API keys</h2>
+      <p class="hint">Saved on this Mac only, in <code>app/.env</code> (only your user can read it). Paste a key to add or replace it; leave a box empty to keep the current one.</p>
+      <label class="field">Anthropic API key <span class="muted" id="keyAnthropicState"></span>
+        <input id="keyAnthropic" type="password" autocomplete="off" placeholder="sk-ant-…" /></label>
+      <p class="hint">From console.anthropic.com → API keys. Used to write the short script.</p>
+      <label class="field">ElevenLabs API key <span class="muted" id="keyElevenState"></span>
+        <input id="keyEleven" type="password" autocomplete="off" placeholder="sk_…" /></label>
+      <p class="hint">From elevenlabs.io → Developers → API keys. Used for the voice-over (uses your ElevenLabs credits).</p>
+      <div class="row"><button class="btn primary" id="keysSave">Save keys</button><button class="btn ghost" id="keysClose">Close</button></div>
+    </section>
+
+    <!-- 1 -->
+    <section class="wz-card wz-step" data-step="1">
+      <h2>Start a new video</h2>
+      <p class="hint">Each video gets its own folder, so nothing from earlier videos is loaded. Your past videos stay saved.</p>
+      <button class="btn primary big" id="wzStart">Start new video</button>
+      <details class="wz-recent" id="wzRecentBox"><summary>Open a previous video</summary><div id="wzRecent" class="list"></div></details>
+    </section>
+
+    <!-- 2 -->
+    <section class="wz-card wz-step" data-step="2" hidden>
+      <h2>Podcast link</h2>
+      <p class="hint">Paste a Spotify or Apple Podcasts episode link (or YouTube, RSS or an MP3 link). The app downloads it and transcribes it on this Mac with Whisper. A one-hour episode takes several minutes.</p>
+      <input id="wzPodUrl" placeholder="https://open.spotify.com/episode/…" spellcheck="false" />
+      <div class="row">
+        <select id="wzPodLang"><option value="tl">Tagalog / Taglish</option><option value="auto">Auto-detect language</option><option value="en">English</option></select>
+        <button class="btn primary" id="wzPodGo">Listen &amp; transcribe</button>
+      </div>
+      <div class="wz-progress" id="wzPodProg" hidden><div class="bar"><i></i></div><span class="small muted" id="wzPodStep"></span></div>
+      <details class="wz-recent" id="wzPodPick"><summary>Or use an episode you already transcribed</summary>
+        <div class="row"><select id="wzPodList"></select><button class="btn" id="wzPodUse">Use this</button></div>
+      </details>
+      <div id="wzSrc" class="wz-result" hidden></div>
+      <div class="wz-nav"><button class="btn primary" id="wzTo3" disabled>Next: short script →</button></div>
+    </section>
+
+    <!-- 3 -->
+    <section class="wz-card wz-step" data-step="3" hidden>
+      <h2>Short script (59–60 seconds)</h2>
+      <p class="hint">Claude picks one story from the episode and retells it in Taglish, about 120 words. To change it, ask Claude Code in chat.</p>
+      <div class="wz-need" id="wzSelf3" hidden><span id="wzSelf3Text"></span></div>
+      <label class="field" id="wzHintField">Which story? <span class="muted">(optional, e.g. "the one about the night guard")</span><input id="wzHint" spellcheck="false" /></label>
+      <button class="btn primary" id="wzShorten">Write short script</button>
+      <div class="wz-progress" id="wzShortProg" hidden><div class="bar indeterminate"><i></i></div><span class="small muted">Claude is writing the script… (about 1–2 minutes)</span></div>
+      <div id="wzShortBox" hidden>
+        <p class="muted small" id="wzSummary"></p>
+        <label class="field">Title<input id="wzShortTitle" spellcheck="false" /></label>
+        <label class="field">Script <span class="muted" id="wzWordCount"></span><textarea id="wzScript" rows="10" spellcheck="false"></textarea></label>
+        <label class="field">Highlight words <span class="muted">(comma separated, shown in mint)</span><input id="wzHighlights" spellcheck="false" /></label>
+        <label class="field">End card text<input id="wzOutro" spellcheck="false" /></label>
+        <div class="row" id="wzShortSaveRow"><button class="btn" id="wzShortSave">Save edits</button><span class="muted small" id="wzShortSaved"></span></div>
+      </div>
+      <div class="wz-nav"><button class="btn ghost" data-go="2">← Back</button><button class="btn primary" id="wzTo4" disabled>Next: voice-over →</button></div>
+    </section>
+
+    <!-- 4 -->
+    <section class="wz-card wz-step" data-step="4" hidden>
+      <h2>Voice-over</h2>
+      <p class="hint">ElevenLabs reads the short script. Then Whisper times the captions to the words automatically.</p>
+      <div class="wz-need" id="wzNeed4" hidden><span><b>ElevenLabs API key needed</b> for the voice-over (from elevenlabs.io → Developers → API keys).</span><button class="btn primary" data-keys>Add key</button></div>
+      <div class="row">
+        <label class="field grow">Voice<select id="wzVoice"></select></label>
+        <label class="field">Model<select id="wzModel"></select></label>
+      </div>
+      <button class="btn primary" id="wzVoiceGo">Make voice-over</button>
+      <div class="wz-progress" id="wzVoiceProg" hidden><div class="bar"><i></i></div><span class="small muted" id="wzVoiceStep"></span></div>
+      <div id="wzVoiceBox" class="wz-result" hidden>
+        <audio id="wzAudio" controls preload="metadata"></audio>
+        <div id="wzVoiceInfo" class="small"></div>
+      </div>
+      <div class="wz-nav"><button class="btn ghost" data-go="3">← Back</button><button class="btn primary" id="wzTo5" disabled>Next: make the video →</button></div>
+    </section>
+
+    <!-- 5 -->
+    <section class="wz-card wz-step" data-step="5" hidden>
+      <h2>Make the video</h2>
+      <p class="hint">Claude works out where the story happens and plans 6 scenes (place, characters, ghost, camera, light, sound). Then the app makes the pictures in the style you pick, adds the captions, sound effects and end card, and renders a 1080×1920 video.</p>
+      <div class="wz-style" id="wzStyle">
+        <label><input type="radio" name="wzStyle" value="cartoon" checked> <b>Cartoon</b> <span class="small muted">the channel's toon style · about 2–4 minutes</span></label>
+        <label><input type="radio" name="wzStyle" value="painted"> <b>Painted</b> <span class="small muted">hand-painted anime look, painted free on this Mac · about 6–8 minutes</span></label>
+      </div>
+      <div class="row"><button class="btn primary" id="wzVideoGo">Make video</button><button class="btn" id="wzReplan" hidden>New scene plan + render</button></div>
+      <div class="wz-progress" id="wzVideoProg" hidden><div class="bar"><i></i></div><span class="small muted" id="wzVideoStep"></span></div>
+      <ol id="wzPlan" class="wz-plan" hidden></ol>
+      <div id="wzVideoBox" class="wz-result" hidden>
+        <video id="wzVideo" controls playsinline preload="metadata"></video>
+        <div id="wzVideoInfo" class="small"></div>
+      </div>
+      <div class="wz-nav"><button class="btn ghost" data-go="4">← Back</button><button class="btn" id="wzToEditor" disabled>Fine-tune in editor</button><button class="btn primary" id="wzTo6" disabled>Next: title &amp; post text →</button></div>
+    </section>
+
+    <!-- 6 -->
+    <section class="wz-card wz-step" data-step="6" hidden>
+      <h2>Title &amp; post text</h2>
+      <p class="hint">Claude writes the titles, captions and hashtags for each platform. Edit anything; it saves when you click Save or go to the next step.</p>
+      <button class="btn primary" id="wzPostGo">Write post text</button>
+      <div class="wz-progress" id="wzPostProg" hidden><div class="bar indeterminate"><i></i></div><span class="small muted">Claude is writing… (about 20–60 seconds)</span></div>
+      <div id="wzPostBox" hidden>
+        <label class="field">Facebook caption <span class="muted" id="wzFbCount"></span><button class="linkish copy" data-copy="#wzPostFb">Copy</button><textarea id="wzPostFb" rows="6" maxlength="2200"></textarea></label>
+        <label class="field">YouTube Shorts title <span class="muted" id="wzYtCount"></span><button class="linkish copy" data-copy="#wzPostYtTitle">Copy</button><input id="wzPostYtTitle" maxlength="100" /></label>
+        <label class="field">YouTube description <button class="linkish copy" data-copy="#wzPostYtDesc">Copy</button><textarea id="wzPostYtDesc" rows="6"></textarea></label>
+        <label class="field">TikTok caption <button class="linkish copy" data-copy="#wzPostTt">Copy</button><textarea id="wzPostTt" rows="3"></textarea></label>
+        <div class="row"><button class="btn" id="wzPostSave">Save edits</button><span class="muted small" id="wzPostSaved"></span></div>
+      </div>
+      <div id="wzThumbCard" hidden>
+        <h3>Thumbnail</h3>
+        <p class="hint">Made from the scariest scene with a hook caption and the channel badge: a 9:16 cover for Shorts/Reels and a 16:9 thumbnail. It's sent to YouTube with the upload.</p>
+        <div class="wz-thumbs">
+          <a id="wzThumbV" target="_blank" rel="noopener"><img alt="Vertical cover" /></a>
+          <a id="wzThumbW" target="_blank" rel="noopener"><img alt="16:9 thumbnail" /></a>
+        </div>
+        <div class="wz-progress" id="wzThumbProg" hidden><div class="bar indeterminate"><i></i></div><span class="small muted">Making thumbnails… (about 20 seconds)</span></div>
+        <div class="row">
+          <label class="field grow">Caption <span class="muted">(2–5 words)</span><input id="wzThumbText" maxlength="60" spellcheck="false" /></label>
+          <label class="field">Red word<input id="wzThumbHl" maxlength="30" spellcheck="false" /></label>
+        </div>
+        <div class="row">
+          <label class="field grow">Scene<select id="wzThumbScene"></select></label>
+        </div>
+        <div class="row wrap"><button class="btn" id="wzThumbGo">Remake thumbnail</button><a class="btn ghost" id="wzThumbDlV" download>Download cover</a><a class="btn ghost" id="wzThumbDlW" download>Download 16:9</a></div>
+      </div>
+      <div class="wz-nav"><button class="btn ghost" data-go="5">← Back</button><button class="btn primary" id="wzTo7" disabled>Next: upload →</button></div>
+    </section>
+
+    <!-- 7 -->
+    <section class="wz-card wz-step" data-step="7" hidden>
+      <h2>Upload</h2>
+      <p class="hint">Nothing is posted until you click a button here.</p>
+      <div class="wz-result" id="wzUpFile"></div>
+      <h3><span class="fb-badge">f</span> Facebook Page Reel</h3>
+      <div id="wzFbOff" hidden><p class="hint">Facebook isn't connected yet. Connect it once in the editor (Exports → Post to Facebook Page).</p><button class="btn" id="wzFbSetup">Open Facebook setup</button></div>
+      <div id="wzFbOn" hidden>
+        <p class="small">Page: <b id="wzFbPage"></b> · caption from step 6</p>
+        <div class="row fb-state">
+          <label><input type="radio" name="wzFbState" value="PUBLISHED" checked /> Post now</label>
+          <label><input type="radio" name="wzFbState" value="DRAFT" /> Save as draft</label>
+          <label><input type="radio" name="wzFbState" value="SCHEDULED" /> Schedule</label>
+        </div>
+        <input id="wzFbWhen" type="datetime-local" hidden />
+        <button class="btn primary" id="wzFbGo">Post Reel to Facebook</button>
+        <div class="wz-progress" id="wzFbProg" hidden><div class="bar"><i></i></div><span class="small muted" id="wzFbStep"></span></div>
+      </div>
+      <h3><span class="yt-badge">▶</span> YouTube Short</h3>
+      <div id="wzYtSetup" hidden>
+        <p class="hint">One-time setup: make a Google OAuth client for your channel (about 10 minutes, steps in <code>docs/youtube-setup.md</code>), then paste its ID and secret here. They're saved on this Mac only (<code>app/.env</code>).</p>
+        <label class="field">Client ID<input id="wzYtClientId" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com" /></label>
+        <label class="field">Client secret<input id="wzYtClientSecret" type="password" autocomplete="off" placeholder="GOCSPX-…" /></label>
+        <button class="btn" id="wzYtSaveKeys">Save</button>
+      </div>
+      <div id="wzYtConnect" hidden>
+        <p class="hint">Sign in with the Google account that owns your channel. It opens in your web browser; come back here when it says connected.</p>
+        <a class="btn" id="wzYtConnectBtn" href="/api/yt/connect" target="_blank" rel="noopener">Connect YouTube</a>
+      </div>
+      <div id="wzYtOn" hidden>
+        <p class="small">Channel: <b id="wzYtChannel"></b> · title, description and thumbnail from step 6 <button class="linkish" id="wzYtDisconnect">Disconnect</button></p>
+        <div class="row fb-state">
+          <label><input type="radio" name="wzYtState" value="public" checked /> Public</label>
+          <label><input type="radio" name="wzYtState" value="unlisted" /> Unlisted</label>
+          <label><input type="radio" name="wzYtState" value="private" /> Private</label>
+          <label><input type="radio" name="wzYtState" value="schedule" /> Schedule</label>
+        </div>
+        <input id="wzYtWhen" type="datetime-local" hidden />
+        <button class="btn primary" id="wzYtGo">Upload Short to YouTube</button>
+        <div class="wz-progress" id="wzYtProg" hidden><div class="bar"><i></i></div><span class="small muted" id="wzYtStep"></span></div>
+      </div>
+      <h3>TikTok</h3>
+      <p class="hint">Download the video, then upload it in the TikTok app with the caption from step 6.</p>
+      <div class="row wrap">
+        <a class="btn" id="wzDownload" download>Download video</a>
+        <button class="btn ghost copy" data-copy="#wzPostTt">Copy TikTok caption</button>
+      </div>
+      <h3>Posted</h3>
+      <div id="wzUploads" class="list"><p class="muted small">Nothing posted yet.</p></div>
+      <div class="wz-nav"><button class="btn ghost" data-go="6">← Back</button><button class="btn primary" id="wzDone">Start the next video</button></div>
+    </section>
+  </main>
+</div>
+<div class="app" id="editorApp" hidden>
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo-moon" src="/favicon.svg" alt="" />
+      <div class="brand-text"><span class="brand-name" id="brandName">Midnight Prompt Diaries</span><span class="brand-sub">Reel Studio</span></div>
+    </div>
+    <button class="btn ghost" id="toSteps" title="Back to the guided steps">← Steps</button>
+    <span class="brand-sep"></span>
+    <input id="title" class="title-input" spellcheck="false" aria-label="Project title" />
+    <div class="spacer"></div>
+    <div id="jobChip" class="job-chip" hidden><span class="dot"></span><span id="jobText"></span></div>
+    <span id="dirty" class="dirty" hidden title="Edits since the last render">● Unrendered changes</span>
+    <button id="renderBtn" class="btn primary">Render video</button>
+  </header>
+
+  <!-- Left rail -->
+  <nav class="rail" aria-label="Sections">
+    <button data-tab="podcast" title="Podcast to script"><svg viewBox="0 0 24 24"><path d="M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M12 13v8 M8 16a6 6 0 1 1 8 0 M5.5 18.5a9.5 9.5 0 1 1 13 0"/></svg><span>Podcast</span></button>
+    <button data-tab="script" class="active" title="Script"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z M9 9h6 M9 13h6 M9 17h4"/></svg><span>Script</span></button>
+    <button data-tab="voice" title="Voice"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"/></svg><span>Voice</span></button>
+    <button data-tab="captions" title="Captions"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3z M7 15h4 M13 15h4 M7 11h10"/></svg><span>Captions</span></button>
+    <button data-tab="scenes" title="Scenes"><svg viewBox="0 0 24 24"><path d="M3 4h8v7H3z M13 4h8v7h-8z M3 13h8v7H3z M13 13h8v7h-8z"/></svg><span>Scenes</span></button>
+    <button data-tab="exports" title="Exports"><svg viewBox="0 0 24 24"><path d="M12 3v12 M7 10l5 5 5-5 M4 19h16"/></svg><span>Exports</span></button>
+  </nav>
+
+  <!-- Left panel -->
+  <aside class="panel left" id="leftPanel">
+    <section data-pane="podcast" class="pane">
+      <h2>Podcast → Script</h2>
+      <p class="hint">Paste a Spotify or Apple Podcasts episode link, a YouTube link, an RSS feed or an MP3 link.</p>
+      <input id="podUrl" placeholder="https://open.spotify.com/episode/…" spellcheck="false" />
+      <div class="row">
+        <select id="podLang" title="Language"><option value="auto">Auto-detect language</option><option value="tl">Tagalog / Taglish</option><option value="en">English</option></select>
+        <select id="podModel" title="Whisper model"><option value="turbo">turbo (best)</option><option value="small">small (faster)</option></select>
+      </div>
+      <button id="podGo" class="btn primary wide">Convert to script</button>
+      <div id="podProgress" class="progress" hidden><div class="bar"></div><span class="small muted" id="podStep"></span></div>
+      <p class="hint">Spotify-only shows can't be downloaded. Use transcripts for research and inspiration, and write your own script from the ideas.</p>
+      <h3>Transcripts</h3>
+      <div id="podList" class="list"></div>
+    </section>
+
+    <section data-pane="script" class="pane active">
+      <h2>Script</h2>
+      <p class="hint">What the narrator says. Pauses (…) and line breaks shape the delivery.</p>
+      <textarea id="script" rows="16" spellcheck="false"></textarea>
+      <label class="field">Highlight words <small>(comma separated, shown in mint)</small>
+        <input id="highlights" spellcheck="false" />
+      </label>
+      <label class="field">End card text
+        <input id="outroText" spellcheck="false" />
+      </label>
+      <div class="card">
+        <h3>Channel branding</h3>
+        <label class="field">Channel name<input id="chName" spellcheck="false" /></label>
+        <label class="field">End card call to action<input id="chCta" spellcheck="false" /></label>
+        <label class="check"><input id="chBug" type="checkbox" /> Show corner logo (bug) during the video</label>
+      </div>
+      <div class="row">
+        <button id="saveScript" class="btn">Save</button>
+        <button id="copyScript" class="btn ghost">Copy for ElevenLabs</button>
+      </div>
+    </section>
+
+    <section data-pane="voice" class="pane">
+      <h2>Voiceover</h2>
+      <p class="hint">Pick the take used in the video. After switching, re-run <b>Captions → Transcribe</b> so timings match.</p>
+      <div id="voList" class="list"></div>
+      <label class="upload btn ghost">Upload audio…<input id="upload" type="file" accept=".mp3,.wav,.m4a,.aiff" hidden /></label>
+      <div class="card">
+        <h3>Quick draft voice</h3>
+        <p class="hint">Uses the Mac's built-in voice to test timing. For the real voice, ask Claude to generate it with ElevenLabs, or upload your recording.</p>
+        <div class="row"><select id="sayVoice"></select><button id="draftVoice" class="btn">Generate draft</button></div>
+      </div>
+    </section>
+
+    <section data-pane="captions" class="pane">
+      <h2>Captions</h2>
+      <div class="row">
+        <select id="whModel" title="Whisper model"><option value="turbo">turbo (best)</option><option value="small">small (fast)</option><option value="base">base (fastest)</option></select>
+        <select id="whLang" title="Language"><option value="tl">Tagalog / Taglish</option><option value="en">English</option></select>
+      </div>
+      <button id="transcribe" class="btn wide">Transcribe voiceover with Whisper</button>
+      <p class="hint">Click a word to jump there. Double-click to fix its spelling.</p>
+      <div id="wordList" class="words"></div>
+    </section>
+
+    <section data-pane="scenes" class="pane">
+      <h2>Scenes</h2>
+      <p class="hint">Each scene starts on a word of the voiceover. Select one to adjust it in the inspector.</p>
+      <div id="sceneList" class="list"></div>
+    </section>
+
+    <section data-pane="exports" class="pane">
+      <h2>Exports</h2>
+      <div id="renderList" class="list"></div>
+
+      <div class="card fb-card" id="fbCard">
+        <h3><span class="fb-badge">f</span> Post to Facebook Page</h3>
+        <div id="fbSetup" hidden>
+          <p class="hint">Paste your Meta app's keys from <b>App settings → Basic</b>. They're saved on this Mac only (<code>app/.env</code>). Steps: <code>docs/facebook-setup.md</code>.</p>
+          <label class="field">App ID<input id="fbAppId" inputmode="numeric" autocomplete="off" /></label>
+          <label class="field">App Secret<input id="fbAppSecret" type="password" autocomplete="off" /></label>
+          <label class="field">Login configuration ID <span class="muted">(only if Meta gave you one)</span><input id="fbCfgId" inputmode="numeric" autocomplete="off" /></label>
+          <button class="btn primary wide" id="fbSaveKeys">Save keys</button>
+        </div>
+        <div id="fbConnect" hidden>
+          <p class="hint">Connect the Facebook account that manages your Page. Reel Studio keeps the Page key on this Mac only.</p>
+          <a class="btn primary" id="fbConnectBtn" href="/api/fb/connect">Connect Facebook Page</a>
+          <details class="fb-alt"><summary>Or paste an access token</summary>
+            <p class="hint">From Graph API Explorer, with your app selected and <span class="mono" id="fbScopes"></span> allowed.</p>
+            <div class="row"><input id="fbToken" type="password" placeholder="User access token" autocomplete="off" /><button class="btn" id="fbTokenBtn">Connect</button></div>
+          </details>
+        </div>
+        <div id="fbForm" hidden>
+          <label class="field">Page<select id="fbPage"></select></label>
+          <label class="field">Video<select id="fbFile"></select></label>
+          <label class="field">Caption<textarea id="fbDesc" rows="6" maxlength="2200"></textarea></label>
+          <div class="muted small" id="fbDescCount"></div>
+          <div class="row fb-state">
+            <label><input type="radio" name="fbState" value="PUBLISHED" checked /> Post now</label>
+            <label><input type="radio" name="fbState" value="DRAFT" /> Save as draft</label>
+            <label><input type="radio" name="fbState" value="SCHEDULED" /> Schedule</label>
+          </div>
+          <input id="fbWhen" type="datetime-local" hidden />
+          <button class="btn primary wide" id="fbUpload">Upload Reel to Facebook</button>
+          <p class="hint">Reels must be 3–90 seconds, vertical 9:16.</p>
+        </div>
+        <div id="fbHistory" class="list"></div>
+        <button class="linkish" id="fbDisconnect" hidden>Disconnect Facebook</button>
+      </div>
+
+      <div class="card fb-card" id="ytCard">
+        <h3><span class="yt-badge">▶</span> Upload to YouTube</h3>
+        <div id="ytSetup" hidden>
+          <p class="hint">Paste your Google OAuth client (Desktop app). Steps: <code>docs/youtube-setup.md</code>. Saved on this Mac only.</p>
+          <label class="field">Client ID<input id="ytClientId" autocomplete="off" spellcheck="false" /></label>
+          <label class="field">Client secret<input id="ytClientSecret" type="password" autocomplete="off" /></label>
+          <button class="btn primary wide" id="ytSaveKeys">Save</button>
+        </div>
+        <div id="ytConnect" hidden>
+          <p class="hint">Sign in with the Google account that owns your channel. It opens in your web browser.</p>
+          <a class="btn primary" href="/api/yt/connect" target="_blank" rel="noopener">Connect YouTube</a>
+        </div>
+        <div id="ytForm" hidden>
+          <p class="small">Channel: <b id="ytChannel"></b></p>
+          <label class="field">Video<select id="ytFile"></select></label>
+          <label class="field">Title<input id="ytTitle" maxlength="100" /></label>
+          <label class="field">Description<textarea id="ytDesc" rows="5" maxlength="5000"></textarea></label>
+          <div class="row fb-state">
+            <label><input type="radio" name="ytState" value="public" checked /> Public</label>
+            <label><input type="radio" name="ytState" value="unlisted" /> Unlisted</label>
+            <label><input type="radio" name="ytState" value="private" /> Private</label>
+            <label><input type="radio" name="ytState" value="schedule" /> Schedule</label>
+          </div>
+          <input id="ytWhen" type="datetime-local" hidden />
+          <button class="btn primary wide" id="ytUpload">Upload Short to YouTube</button>
+          <p class="hint">Shorts: vertical, up to 3 minutes. Add #shorts to the title.</p>
+        </div>
+        <div id="ytHistory" class="list"></div>
+        <button class="linkish" id="ytDisconnect" hidden>Disconnect YouTube</button>
+      </div>
+
+      <h3>Job log</h3>
+      <pre id="log" class="log">No jobs yet.</pre>
+    </section>
+  </aside>
+
+  <!-- Preview -->
+  <main class="stage">
+    <div class="phone">
+      <video id="video" playsinline preload="metadata"></video>
+      <div id="emptyPreview" class="empty" hidden>No render yet.<br />Click <b>Render video</b>.</div>
+    </div>
+    <div class="transport">
+      <button id="playBtn" class="icon-btn" aria-label="Play">▶</button>
+      <span id="timecode" class="mono">0:00.0 / 0:00.0</span>
+      <span id="previewName" class="muted small"></span>
+    </div>
+  </main>
+
+  <!-- Inspector -->
+  <aside class="panel right">
+    <h2>Inspector</h2>
+    <div id="inspector"><p class="hint">Select a scene or a caption word on the timeline.</p></div>
+    <div class="card stats" id="stats"></div>
+  </aside>
+
+  <!-- Timeline -->
+  <section class="timeline" id="timeline">
+    <div class="tl-head">
+      <span class="tl-label">Timeline</span>
+      <span id="pickHint" class="pick-hint" hidden>Click a caption word to start the scene there · <kbd>Esc</kbd> to cancel</span>
+      <div class="spacer"></div>
+      <label class="small muted">Zoom <input id="zoom" type="range" min="10" max="80" value="22" /></label>
+    </div>
+    <div class="tl-scroll" id="tlScroll">
+      <div class="tl-inner" id="tlInner">
+        <div class="ruler" id="ruler"></div>
+        <div class="track"><span class="track-name">Scenes</span><div class="lane" id="sceneLane"></div></div>
+        <div class="track"><span class="track-name">Captions</span><div class="lane" id="wordLane"></div></div>
+        <div class="track"><span class="track-name">Audio</span><div class="lane"><canvas id="wave" height="56"></canvas></div></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast" class="toast" hidden></div>
+<div id="reader" class="reader" hidden role="dialog" aria-label="Transcript">
+  <header>
+    <div class="grow"><div class="name" id="readerTitle"></div><div class="sub muted small" id="readerSub"></div></div>
+    <button class="btn" id="readerCopy">Copy</button>
+    <a class="btn ghost" id="readerTxt" download>.txt</a>
+    <a class="btn ghost" id="readerSrt" download>.srt</a>
+    <button class="btn ghost" id="readerClose" aria-label="Close">✕</button>
+  </header>
+  <pre id="readerText"></pre>
+</div>
+<script src="app.js"></script>
+<script src="wizard.js"></script>
+</body>
+</html>

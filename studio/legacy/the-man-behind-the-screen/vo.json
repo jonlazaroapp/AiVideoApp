@@ -1,0 +1,611 @@
+{
+ "words": [
+  {
+   "w": "Noong",
+   "start": 0,
+   "end": 0.34
+  },
+  {
+   "w": "bata",
+   "start": 0.34,
+   "end": 0.68
+  },
+  {
+   "w": "ako,",
+   "start": 0.68,
+   "end": 1.04
+  },
+  {
+   "w": "may",
+   "start": 1.38,
+   "end": 1.72
+  },
+  {
+   "w": "lalaking",
+   "start": 1.72,
+   "end": 2.16
+  },
+  {
+   "w": "laging",
+   "start": 2.16,
+   "end": 2.56
+  },
+  {
+   "w": "nanonood",
+   "start": 2.56,
+   "end": 3.06
+  },
+  {
+   "w": "sa",
+   "start": 3.06,
+   "end": 3.26
+  },
+  {
+   "w": "akin",
+   "start": 3.26,
+   "end": 3.6
+  },
+  {
+   "w": "mula",
+   "start": 3.6,
+   "end": 4.52
+  },
+  {
+   "w": "sa",
+   "start": 4.52,
+   "end": 4.7
+  },
+  {
+   "w": "likod",
+   "start": 4.7,
+   "end": 5.02
+  },
+  {
+   "w": "ng",
+   "start": 5.02,
+   "end": 5.18
+  },
+  {
+   "w": "TV.",
+   "start": 5.18,
+   "end": 5.58
+  },
+  {
+   "w": "Tuwing",
+   "start": 6.68,
+   "end": 6.94
+  },
+  {
+   "w": "gabi,",
+   "start": 6.94,
+   "end": 7.34
+  },
+  {
+   "w": "ako",
+   "start": 7.66,
+   "end": 8.06
+  },
+  {
+   "w": "ang",
+   "start": 8.06,
+   "end": 8.2
+  },
+  {
+   "w": "bantay",
+   "start": 8.2,
+   "end": 8.56
+  },
+  {
+   "w": "ng",
+   "start": 8.56,
+   "end": 8.7
+  },
+  {
+   "w": "tindahan",
+   "start": 8.7,
+   "end": 9.14
+  },
+  {
+   "w": "ni",
+   "start": 9.14,
+   "end": 9.28
+  },
+  {
+   "w": "Lola.",
+   "start": 9.28,
+   "end": 9.6
+  },
+  {
+   "w": "Ako,",
+   "start": 10,
+   "end": 10.52
+  },
+  {
+   "w": "ang",
+   "start": 10.72,
+   "end": 11.1
+  },
+  {
+   "w": "TV",
+   "start": 11.1,
+   "end": 11.52
+  },
+  {
+   "w": "at",
+   "start": 11.52,
+   "end": 12.22
+  },
+  {
+   "w": "ang",
+   "start": 12.22,
+   "end": 12.36
+  },
+  {
+   "w": "mga",
+   "start": 12.36,
+   "end": 12.56
+  },
+  {
+   "w": "lamok.",
+   "start": 12.56,
+   "end": 12.98
+  },
+  {
+   "w": "Isang",
+   "start": 13.86,
+   "end": 14.28
+  },
+  {
+   "w": "gabi,",
+   "start": 14.28,
+   "end": 14.66
+  },
+  {
+   "w": "may",
+   "start": 14.96,
+   "end": 15.1
+  },
+  {
+   "w": "dumaan",
+   "start": 15.1,
+   "end": 15.46
+  },
+  {
+   "w": "sa",
+   "start": 15.46,
+   "end": 15.58
+  },
+  {
+   "w": "may",
+   "start": 15.58,
+   "end": 15.74
+  },
+  {
+   "w": "pinto",
+   "start": 15.74,
+   "end": 16.06
+  },
+  {
+   "w": "sa",
+   "start": 16.06,
+   "end": 16.22
+  },
+  {
+   "w": "likod.",
+   "start": 16.22,
+   "end": 16.62
+  },
+  {
+   "w": "Matangkad.",
+   "start": 17.02,
+   "end": 17.66
+  },
+  {
+   "w": "Naka-green",
+   "start": 18.08,
+   "end": 18.54
+  },
+  {
+   "w": "na",
+   "start": 18.54,
+   "end": 18.72
+  },
+  {
+   "w": "amerikana.",
+   "start": 18.72,
+   "end": 19.3
+  },
+  {
+   "w": "Pero",
+   "start": 19.86,
+   "end": 20.06
+  },
+  {
+   "w": "walang",
+   "start": 20.06,
+   "end": 20.94
+  },
+  {
+   "w": "pintuan",
+   "start": 20.94,
+   "end": 21.38
+  },
+  {
+   "w": "doon",
+   "start": 21.38,
+   "end": 21.62
+  },
+  {
+   "w": "palabas.",
+   "start": 21.62,
+   "end": 22.24
+  },
+  {
+   "w": "Tapos",
+   "start": 22.78,
+   "end": 23.32
+  },
+  {
+   "w": "nakita",
+   "start": 23.32,
+   "end": 23.68
+  },
+  {
+   "w": "ko",
+   "start": 23.68,
+   "end": 23.8
+  },
+  {
+   "w": "ulit",
+   "start": 23.8,
+   "end": 24.06
+  },
+  {
+   "w": "siya.",
+   "start": 24.06,
+   "end": 24.32
+  },
+  {
+   "w": "Hindi",
+   "start": 24.74,
+   "end": 24.98
+  },
+  {
+   "w": "sa",
+   "start": 24.98,
+   "end": 25.14
+  },
+  {
+   "w": "sahig.",
+   "start": 25.14,
+   "end": 25.58
+  },
+  {
+   "w": "Nasa",
+   "start": 25.88,
+   "end": 26.1
+  },
+  {
+   "w": "kisame.",
+   "start": 26.1,
+   "end": 26.62
+  },
+  {
+   "w": "Nakakapit.",
+   "start": 27.06,
+   "end": 27.76
+  },
+  {
+   "w": "Parang",
+   "start": 28.02,
+   "end": 28.6
+  },
+  {
+   "w": "sumisilip.",
+   "start": 28.6,
+   "end": 29.02
+  },
+  {
+   "w": "Pinatay",
+   "start": 30.48,
+   "end": 31.08
+  },
+  {
+   "w": "ni",
+   "start": 31.08,
+   "end": 31.18
+  },
+  {
+   "w": "Lola",
+   "start": 31.18,
+   "end": 31.48
+  },
+  {
+   "w": "ang",
+   "start": 31.48,
+   "end": 31.64
+  },
+  {
+   "w": "TV.",
+   "start": 31.64,
+   "end": 32
+  },
+  {
+   "w": "At",
+   "start": 32.32,
+   "end": 32.82
+  },
+  {
+   "w": "doon",
+   "start": 32.82,
+   "end": 33.14
+  },
+  {
+   "w": "ko",
+   "start": 33.14,
+   "end": 33.24
+  },
+  {
+   "w": "siya",
+   "start": 33.24,
+   "end": 33.4
+  },
+  {
+   "w": "nakita.",
+   "start": 33.4,
+   "end": 33.84
+  },
+  {
+   "w": "nakatayo",
+   "start": 34.18,
+   "end": 34.78
+  },
+  {
+   "w": "sa",
+   "start": 34.78,
+   "end": 34.94
+  },
+  {
+   "w": "likod",
+   "start": 34.94,
+   "end": 35.2
+  },
+  {
+   "w": "nito.",
+   "start": 35.2,
+   "end": 35.46
+  },
+  {
+   "w": "Kita",
+   "start": 35.9,
+   "end": 36.14
+  },
+  {
+   "w": "ko",
+   "start": 36.14,
+   "end": 36.28
+  },
+  {
+   "w": "ang",
+   "start": 36.28,
+   "end": 36.42
+  },
+  {
+   "w": "katawan",
+   "start": 36.42,
+   "end": 36.8
+  },
+  {
+   "w": "niya.",
+   "start": 36.8,
+   "end": 37.12
+  },
+  {
+   "w": "Pero",
+   "start": 37.24,
+   "end": 37.64
+  },
+  {
+   "w": "ang",
+   "start": 37.64,
+   "end": 37.82
+  },
+  {
+   "w": "ulo",
+   "start": 37.82,
+   "end": 38.12
+  },
+  {
+   "w": "niya,",
+   "start": 38.12,
+   "end": 38.44
+  },
+  {
+   "w": "nakatago",
+   "start": 38.52,
+   "end": 39.28
+  },
+  {
+   "w": "sa",
+   "start": 39.28,
+   "end": 39.42
+  },
+  {
+   "w": "likod",
+   "start": 39.42,
+   "end": 39.7
+  },
+  {
+   "w": "ng",
+   "start": 39.7,
+   "end": 39.82
+  },
+  {
+   "w": "screen.",
+   "start": 39.82,
+   "end": 40.18
+  },
+  {
+   "w": "Ilang",
+   "start": 41.24,
+   "end": 41.56
+  },
+  {
+   "w": "taon",
+   "start": 41.56,
+   "end": 41.8
+  },
+  {
+   "w": "ang",
+   "start": 41.8,
+   "end": 41.9
+  },
+  {
+   "w": "lumipas",
+   "start": 41.9,
+   "end": 42.5
+  },
+  {
+   "w": "bago",
+   "start": 42.5,
+   "end": 42.86
+  },
+  {
+   "w": "ko",
+   "start": 42.86,
+   "end": 42.98
+  },
+  {
+   "w": "na-realize.",
+   "start": 42.98,
+   "end": 43.68
+  },
+  {
+   "w": "walang",
+   "start": 43.9,
+   "end": 44.36
+  },
+  {
+   "w": "espasyo",
+   "start": 44.36,
+   "end": 44.94
+  },
+  {
+   "w": "sa",
+   "start": 44.94,
+   "end": 45.06
+  },
+  {
+   "w": "likod",
+   "start": 45.06,
+   "end": 45.34
+  },
+  {
+   "w": "ng",
+   "start": 45.34,
+   "end": 45.48
+  },
+  {
+   "w": "TV.",
+   "start": 45.48,
+   "end": 45.9
+  },
+  {
+   "w": "na kakasya",
+   "start": 46.26,
+   "end": 46.84
+  },
+  {
+   "w": "ang",
+   "start": 46.84,
+   "end": 46.96
+  },
+  {
+   "w": "ulo",
+   "start": 46.96,
+   "end": 47.26
+  },
+  {
+   "w": "ng",
+   "start": 47.26,
+   "end": 47.42
+  },
+  {
+   "w": "tao.",
+   "start": 47.42,
+   "end": 47.76
+  },
+  {
+   "w": "Kaya",
+   "start": 48.22,
+   "end": 48.74
+  },
+  {
+   "w": "hindi",
+   "start": 48.74,
+   "end": 49.04
+  },
+  {
+   "w": "ko",
+   "start": 49.04,
+   "end": 49.16
+  },
+  {
+   "w": "nakita",
+   "start": 49.16,
+   "end": 49.58
+  },
+  {
+   "w": "ang",
+   "start": 49.58,
+   "end": 49.72
+  },
+  {
+   "w": "mukha",
+   "start": 49.72,
+   "end": 50.1
+  },
+  {
+   "w": "niya.",
+   "start": 50.1,
+   "end": 50.36
+  },
+  {
+   "w": "kasi",
+   "start": 50.5,
+   "end": 50.98
+  },
+  {
+   "w": "wala",
+   "start": 50.98,
+   "end": 51.28
+  },
+  {
+   "w": "naman",
+   "start": 51.28,
+   "end": 51.56
+  },
+  {
+   "w": "talaga",
+   "start": 51.56,
+   "end": 51.88
+  },
+  {
+   "w": "siyang",
+   "start": 51.88,
+   "end": 52.1
+  },
+  {
+   "w": "ulo.",
+   "start": 52.1,
+   "end": 52.52
+  }
+ ],
+ "anchors": [
+  14,
+  30,
+  48,
+  61,
+  89
+ ]
+}

@@ -1,0 +1,181 @@
+{
+ "setting": "A remote, silent barangay deep in rural Quezon province, reached by a lonely road lined with talahiban (tall cogon grass) and trees, where three young friends run out of gas in a stolen police car. They spend the night in Mang Jose's wooden province house. The whole barangay stays dark with no lights on, lit only by the moon, until the car's headlights save them. No year is given, and everything happens between nightfall and about 3 a.m.",
+ "location": "Liblib na barangay, Quezon",
+ "era": "",
+ "scenes": [
+  {
+   "name": "The Hunted",
+   "label": "",
+   "set": "forest_road",
+   "props": [],
+   "time": "night",
+   "lighting": "moonlight",
+   "camera": "wide",
+   "characters": [
+    {
+     "look": "man",
+     "position": "left",
+     "action": "run_away",
+     "expr": "worried",
+     "exprLater": "scared",
+     "facing": "right"
+    }
+   ],
+   "entity": {
+    "kind": "silhouettes",
+    "place": "far",
+    "reveal": "fade_in"
+   },
+   "sfx": "footsteps"
+  },
+  {
+   "name": "Out of Gas",
+   "label": "Liblib na kalsada sa Quezon",
+   "set": "forest_road",
+   "props": [],
+   "time": "night",
+   "lighting": "moonlight",
+   "camera": "slow_push",
+   "characters": [
+    {
+     "look": "man",
+     "position": "left",
+     "action": "stand",
+     "expr": "bored",
+     "exprLater": "worried",
+     "facing": "right"
+    },
+    {
+     "look": "man",
+     "position": "right",
+     "action": "look_up",
+     "expr": "neutral",
+     "exprLater": "worried",
+     "facing": "left"
+    }
+   ],
+   "entity": {
+    "kind": "none",
+    "place": "far",
+    "reveal": "fade_in"
+   },
+   "sfx": "none"
+  },
+  {
+   "name": "Veiled Woman",
+   "label": "",
+   "set": "forest_road",
+   "props": [],
+   "time": "night",
+   "lighting": "moonlight",
+   "camera": "close_on_character",
+   "characters": [
+    {
+     "look": "man",
+     "position": "left",
+     "action": "freeze",
+     "expr": "worried",
+     "exprLater": "shocked",
+     "facing": "right"
+    },
+    {
+     "look": "woman",
+     "position": "right",
+     "action": "walk_in",
+     "expr": "neutral",
+     "exprLater": "neutral",
+     "facing": "left"
+    }
+   ],
+   "entity": {
+    "kind": "none",
+    "place": "far",
+    "reveal": "fade_in"
+   },
+   "sfx": "whisper"
+  },
+  {
+   "name": "Dark Barangay",
+   "label": "Ala-una ng madaling-araw",
+   "set": "bahay_kubo",
+   "props": [],
+   "time": "night",
+   "lighting": "dark",
+   "camera": "slow_push",
+   "characters": [
+    {
+     "look": "man",
+     "position": "center",
+     "action": "peer",
+     "expr": "worried",
+     "exprLater": "scared",
+     "facing": "right"
+    }
+   ],
+   "entity": {
+    "kind": "glowing_eyes",
+    "place": "window",
+    "reveal": "fade_in"
+   },
+   "sfx": "whisper"
+  },
+  {
+   "name": "Balcony Watcher",
+   "label": "Alas-tres, sa bubong",
+   "set": "bahay_kubo",
+   "props": [],
+   "time": "night",
+   "lighting": "moonlight",
+   "camera": "pan_to_entity",
+   "characters": [
+    {
+     "look": "man",
+     "position": "left",
+     "action": "scared",
+     "expr": "neutral",
+     "exprLater": "shocked",
+     "facing": "right"
+    },
+    {
+     "look": "man",
+     "position": "center",
+     "action": "freeze",
+     "expr": "neutral",
+     "exprLater": "scared",
+     "facing": "right"
+    }
+   ],
+   "entity": {
+    "kind": "old_woman",
+    "place": "window",
+    "reveal": "flash"
+   },
+   "sfx": "sting"
+  },
+  {
+   "name": "Headlights",
+   "label": "Sa labas",
+   "set": "forest_road",
+   "props": [],
+   "time": "night",
+   "lighting": "moonlight",
+   "camera": "shake",
+   "characters": [
+    {
+     "look": "man",
+     "position": "center",
+     "action": "run_away",
+     "expr": "scared",
+     "exprLater": "scared",
+     "facing": "left"
+    }
+   ],
+   "entity": {
+    "kind": "white_lady",
+    "place": "far",
+    "reveal": "vanish"
+   },
+   "sfx": "heartbeat"
+  }
+ ]
+}

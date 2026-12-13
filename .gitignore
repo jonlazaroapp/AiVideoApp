@@ -1,0 +1,30 @@
+# Keys and sign-in tokens: never commit
+.env
+.env.*
+!.env.example
+.secrets/
+**/.secrets/
+*.pem
+
+# Installed packages (reinstall with npm install)
+node_modules/
+
+# Generated media: big, and remade by the app
+output/
+podcasts/
+projects/
+studio/public/audio/
+studio/public/paint/
+studio/public/thumbs/
+studio/public/mix.wav
+studio/out/
+*.mp3
+*.mp4
+*.wav
+
+# Mac and local tool files
+.DS_Store
+.claude/settings.local.json
+
+# Built Mac app (remade by app/desktop/build.sh)
+app/desktop/build/
