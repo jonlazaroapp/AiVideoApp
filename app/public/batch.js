@@ -12,7 +12,7 @@
 
   const B = { id: localStorage.getItem("batchId") || null, data: null, podcasts: [], timer: null, dirty: new Set() };
 
-  const STAGE = { queued: "In line", podcast: "Transcribing the podcast", shorten: "Writing the script", review: "Ready for you to read", posttext: "Writing title & post text", voice: "Making the voice-over", video: "Making the video", done: "Done" };
+  const STAGE = { queued: "In line", podcast: "Transcribing the podcast", shorten: "Writing the script", review: "Ready for you to read", posttext: "Writing title & post text", voice: "Making the voice-over", video: "Painting & rendering the video", "fb-upload": "Saving the Facebook draft", "yt-upload": "Uploading to YouTube", done: "Done" };
   const STATUS = { running: "Working…", review: "Scripts are ready. Read and edit them, then continue.", done: "All done", "finished with errors": "Finished, but some videos failed", cancelled: "Cancelled" };
 
   /* ---------- open / close ---------- */
@@ -78,7 +78,7 @@
     const steps = Object.fromEntries([...document.querySelectorAll(".b-steps input")].map((c) => [c.dataset.step, c.checked]));
     const btn = q("#bStartBtn"); btn.disabled = true;
     try {
-      const b = await call("POST", "/api/batches", { items, steps, review: q("#bReview").checked, style: q("#bStyle").value, language: q("#bLang").value, ...(window.wzVoicePick?.() || {}) });
+      const b = await call("POST", "/api/batches", { items, steps, review: false, style: "painted", language: q("#bLang").value, ...(window.wzVoicePick?.() || {}) });
       B.id = b.id; localStorage.setItem("batchId", b.id); B.dirty.clear(); q("#bItems").innerHTML = "";
       show(b); schedule();
       say(`Batch started: ${b.items.length} video${b.items.length > 1 ? "s" : ""}`);
@@ -108,7 +108,7 @@
     q("#bCancel").hidden = !["running", "review"].includes(b.status);
     q("#bRetry").hidden = !b.items.some((i) => i.status === "error") || b.status === "running";
     const s = b.options.steps;
-    q("#bRunHint").textContent = `Steps: ${[s.script && "script", s.post && "post text", s.voice && "voice-over", s.video && `${b.options.style} video`].filter(Boolean).join(" → ")}. While a batch is working, leave the editor alone: each video takes it over while it's being made.`;
+    q("#bRunHint").textContent = `Steps: ${[s.script && "script", s.post && "post text", s.voice && "voice-over", s.video && `${b.options.style} video`, s.facebook && "Facebook draft", s.youtube && "YouTube (public)"].filter(Boolean).join(" → ")}. While a batch is working, leave the editor alone: each video takes it over while it's being made.`;
     for (const it of b.items) item(it);
     if (was && was !== b.status && !["running", "review"].includes(b.status)) { say(STATUS[b.status] || b.status, b.status !== "done"); loadPast(); }
   }
@@ -120,6 +120,7 @@
       el.className = "b-item"; el.dataset.n = it.n;
       el.innerHTML = `<div class="b-top"><span class="b-n">${it.n + 1}</span><div class="grow"><div class="name"></div><div class="sub"></div></div><span class="b-chip"></span><button class="btn ghost b-open">Open</button></div>
         <div class="wz-progress"><div class="bar"><i></i></div></div>
+        <div class="b-note warn small"></div>
         <div class="b-err bad small"></div>
         <div class="b-edit" hidden>
           <label class="field">Title<input class="b-title" spellcheck="false" /></label>
@@ -148,11 +149,13 @@
     bar.classList.toggle("indeterminate", it.progress == null || it.queued);
     q("i", bar).style.setProperty("--p", `${Math.round((it.progress || 0) * 100)}%`);
     q(".b-err", el).textContent = it.status === "error" ? it.error || "Failed" : "";
+    q(".b-note", el).textContent = it.status === "error" || it.status === "done" ? "" : it.note || "";
     // scripts can be edited while the batch waits for review
     const edit = q(".b-edit", el);
     edit.hidden = !(it.status === "review" && it.short);
     if (!edit.hidden && !B.dirty.has(it.n)) { q(".b-title", el).value = it.short.title; q(".b-script", el).value = it.short.script; q(".b-saved", el).textContent = ""; count(el); }
-    q(".b-done", el).innerHTML = it.video ? `<a href="/media/output/${encodeURIComponent(it.video)}" target="_blank" rel="noopener">${html(it.video)}</a>${it.has.post ? " · post text ready" : ""} · open it to upload` : "";
+    const ups = (it.uploads || []).map((u) => { const name = u.platform === "facebook" ? "Facebook" : "YouTube", state = String(u.state || "").toLowerCase(); return u.url ? `<a href="${html(u.url)}" target="_blank" rel="noopener">${name} (${html(state)})</a>` : `${name} (${html(state)})`; });
+    q(".b-done", el).innerHTML = it.video ? [`<a href="/media/output/${encodeURIComponent(it.video)}" target="_blank" rel="noopener">${html(it.video)}</a>`, ...ups].join(" · ") : "";
   }
   function count(el) {
     const n = q(".b-script", el).value.split(/\s+/).filter(Boolean).length, sec = n / 2.05;

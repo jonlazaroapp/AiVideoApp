@@ -51,7 +51,7 @@
     <section class="wz-card" id="wzBatch" hidden>
       <div class="b-head"><h2>Make several videos at once</h2><button class="btn ghost" id="bClose">Close</button></div>
       <div id="bForm">
-        <p class="hint">Add one row per video. Several rows can use the same episode: name a different story in each. Scripts are written three at a time. Voice-overs and renders take turns, so a batch of five takes about as long as five single videos, but you don't have to click through each one.</p>
+        <p class="hint">Add one row per video. Several rows can use the same episode: name a different story in each. Everything runs on its own from start to finish with no stops: script, post text, voice-over, a painted video, a Facebook draft and a public YouTube Short. Scripts are written three at a time; voice-overs and renders take turns.</p>
         <div id="bRows" class="b-rows"></div>
         <div class="row wrap"><button class="btn" id="bAdd">+ Add video</button></div>
         <details class="wz-recent" id="bExistingBox"><summary>Also finish videos you already started</summary><div id="bExisting" class="list"></div></details>
@@ -60,11 +60,11 @@
           <label><input type="checkbox" data-step="script" checked /> Short script</label>
           <label><input type="checkbox" data-step="post" checked /> Title &amp; post text</label>
           <label><input type="checkbox" data-step="voice" checked /> Voice-over</label>
-          <label><input type="checkbox" data-step="video" checked /> Video</label>
+          <label><input type="checkbox" data-step="video" checked /> Painted video</label>
+          <label><input type="checkbox" data-step="facebook" checked /> Facebook (draft)</label>
+          <label><input type="checkbox" data-step="youtube" checked /> YouTube (public)</label>
         </div>
-        <label class="b-check"><input type="checkbox" id="bReview" checked /> Stop after the scripts so I can read and edit them before voice-overs are made</label>
         <div class="row wrap">
-          <label class="field grow">Video style<select id="bStyle"><option value="cartoon">Cartoon</option><option value="painted">Painted</option></select></label>
           <label class="field grow">Podcast language (for links)<select id="bLang"><option value="tl">Tagalog / Taglish</option><option value="auto">Auto-detect language</option><option value="en">English</option></select></label>
         </div>
         <p class="hint" id="bVoiceNote"></p>

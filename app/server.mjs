@@ -582,7 +582,7 @@ async function startJob(kind, opts = {}) {
   return job;
 }
 // A job of this kind is already running (for this video, when it belongs to one). Batch jobs only block their own video.
-const batches = createBatches({ root: ROOT, wf, jobs, startJob, listPodcasts, readJSON, writeJSON, paintReady: () => wf.paintReady() });
+const batches = createBatches({ root: ROOT, wf, jobs, startJob, listPodcasts, readJSON, writeJSON, paintReady: () => wf.paintReady(), fb, yt });
 const busyWith = (kind, slug) => [...jobs.values()].some((j) => j.status === "running" && j.kind === kind && (slug ? j.project === slug : !j.batch));
 
 /* ---------- http ---------- */

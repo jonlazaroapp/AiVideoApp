@@ -280,7 +280,8 @@ kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); b
 .b-chip.done { color: var(--accent); }
 .b-chip.error { color: var(--danger); border-color: rgba(255, 122, 122, .45); }
 .b-item .wz-progress { margin: 8px 0 0; }
-.b-err:empty, .b-done:empty { display: none; }
+.b-err:empty, .b-done:empty, .b-note:empty { display: none; }
+.b-note { margin-top: 6px; }
 .b-err, .b-done { margin-top: 6px; overflow-wrap: anywhere; }
 .b-done a { color: var(--accent); }
 @media (max-width: 640px) { .b-row, .b-row:has(.b-url:not([hidden])) { grid-template-columns: 22px minmax(0, 1fr) auto; } .b-row .b-url, .b-row .b-hint { grid-column: 2 / 3; } }
